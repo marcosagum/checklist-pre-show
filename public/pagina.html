@@ -189,7 +189,9 @@ select:focus{border-color:var(--brand-light);outline:none}
 .planta-tit{font-weight:500;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.sem-rolagem{overflow:hidden}
 .ferrs{display:flex;flex-wrap:wrap;gap:6px}
+.ferr-tipos,.ferr-acoes{display:contents}
 .ferrs .btn{padding:0 14px;white-space:nowrap;flex:none}
+.so-cel{display:none}.so-pc,.so-cel{font-style:normal}
 .ico-el{width:28px;height:18px;flex:none;display:block}
 .dica{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--muted);min-height:30px}
 .dica .btn{min-height:36px;padding:0 14px}
@@ -248,6 +250,40 @@ ul.lig{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:
   .brand-s{display:none}
   .tab{padding:7px 9px;font-size:11px;letter-spacing:.03em}
   .mark{width:34px;height:34px}
+}
+/* Celular: é onde a equipe mais usa. Toques de pelo menos 44 px e campos com 16 px (o iPhone não dá zoom sozinho) */
+@media (max-width:600px){
+  input[type=text],input[type=date],input[type=password],input[type=number],textarea,select,.obs-in,.ed-f input.nota-in,.lig-sel,.copybox textarea{font-size:16px}
+  .tab{min-height:40px}
+  .link{min-height:44px}
+  .fchip{min-height:40px;padding:0 12px}
+  .sticky .filters .fchip{white-space:nowrap;flex:none}
+  .ib{min-width:44px;height:44px}
+  .cor{width:40px;height:40px}
+  .dica .btn{min-height:44px}
+  .mont-chip{min-height:40px}
+  /* barra fixa do show: resumo numa linha só e filtros que deslizam para o lado */
+  .sticky{padding-block:8px;margin-block:-8px}
+  .sum{display:grid;grid-template-columns:repeat(4,auto) 1fr;gap:0 14px;align-items:end;font-size:11px}
+  .sum > span:not(.pct){display:flex;flex-direction:column;line-height:1.15}
+  .sum b{font-size:17px}
+  .sum .pct{justify-self:end;font-size:22px;line-height:1}
+  .so-pc{display:none}.so-cel{display:inline}
+  .sticky .row{flex-wrap:nowrap;gap:8px}
+  .sticky .filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1}
+  .sticky .filters::-webkit-scrollbar{display:none}
+  .btn-ed{flex:none;padding:0 14px;min-height:40px}
+  .legend{font-size:11px}
+  /* ferramentas do desenho: tipos lado a lado (ícone em cima do nome) e ações numa linha abaixo */
+  .ferrs{flex-direction:column;flex-wrap:nowrap;gap:6px}
+  .ferr-tipos{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px}
+  .ferr-tipos .btn{flex-direction:column;gap:4px;min-height:58px;padding:6px 4px;white-space:normal;text-align:center;line-height:1.1;font-size:10px;letter-spacing:.02em}
+  .ferr-acoes{display:flex;gap:6px}
+  .ferr-acoes .btn{flex:1 1 0;min-width:0;padding:0 8px;font-size:11px;letter-spacing:.02em;white-space:nowrap}
+  .planta.cheia .ferrs{overflow:visible}
+  .planta.cheia .dica{font-size:12px;min-height:0}
+  .planta.cheia .el-ed{max-height:45vh}
+  .planta-wrap{max-height:70vh}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -411,7 +447,7 @@ function viewLista(){
   let lista;
   if (S.lista === undefined) lista = `<div class="empty">Carregando…</div>`;
   else if (!S.lista.length) lista = podeMudar()
-    ? `<div class="empty">Nenhum checklist ainda. Preencha o nome do show acima e toque em <b>Criar checklist</b>.</div>`
+    ? `<div class="empty">Nenhum checklist ainda. Preencha o nome do show abaixo e toque em <b>Criar checklist</b>.</div>`
     : `<div class="empty">Nenhum checklist ainda. O administrador cria o checklist de cada show.</div>`;
   else lista = `<div class="shows">${S.lista.map(ck => {
     const c = contar(ck), t = c.total || 1;
@@ -421,11 +457,12 @@ function viewLista(){
       <span class="show-m">${[fmtData(ck.data), ck.responsavel].filter(Boolean).map(esc).join(' · ') || 'Sem data'} · ${c.ok} feitos${c.nao ? ` · ${c.nao} não feitos` : ''}${c.vazio ? ` · ${c.vazio} sem marcação` : ''}</span>
       <span class="bar" aria-hidden="true"><i class="b-ok" style="width:${c.ok/t*100}%"></i><i class="b-na" style="width:${c.na/t*100}%"></i><i class="b-no" style="width:${c.nao/t*100}%"></i></span>
     </button>`; }).join('')}</div>`;
-  return `${avisoCarga()}${form}
+  return `${avisoCarga()}
   <section aria-labelledby="h-shows" style="display:flex;flex-direction:column;gap:10px">
     <h2 id="h-shows">Shows</h2>
     <div class="panel">${lista}</div>
   </section>
+  ${form}
   ${acessoInfo()}`;
 }
 
@@ -452,14 +489,14 @@ function viewCheck(ck){
       <span class="k-ok"><b>${c.ok}</b> feitos</span>
       <span class="k-no"><b>${c.nao}</b> não feitos</span>
       <span class="k-na"><b>${c.na}</b> N/A</span>
-      <span class="muted"><b>${c.vazio}</b> sem marcação</span>
+      <span class="muted"><b>${c.vazio}</b> <i class="so-pc">sem marcação</i><i class="so-cel">falta</i></span>
       <span class="pct">${c.pct}%</span>
     </div>
     <div class="row" style="margin-top:8px;justify-content:space-between">
       <div class="filters" role="group" aria-label="Filtrar itens">
-        ${[['todos','Todos'],['pend','Pendentes'],['obs','Com observação']].map(([k,l]) => `<button class="fchip" data-a="filtro" data-v="${k}" aria-pressed="${S.filtro===k}">${l}</button>`).join('')}
+        ${[['todos','Todos'],['pend','Pendentes'],['obs','Com obs.']].map(([k,l]) => `<button class="fchip" data-a="filtro" data-v="${k}" aria-pressed="${S.filtro===k}">${l}</button>`).join('')}
       </div>
-      ${adm ? `<button class="btn ${S.editando ? 'on' : ''}" data-a="editar">${S.editando ? 'Concluir edição' : 'Editar itens'}</button>` : ''}
+      ${adm ? `<button class="btn btn-ed ${S.editando ? 'on' : ''}" data-a="editar">${S.editando ? '<i class="so-pc">Concluir edição</i><i class="so-cel">Concluir</i>' : '<i class="so-pc">Editar itens</i><i class="so-cel">Editar</i>'}</button>` : ''}
     </div>
   </div>
   <div class="legend"><span><b style="background:var(--ok)">✓</b>Feito</span><span><b style="background:var(--no)">✗</b>Não feito</span><span><b style="background:var(--na)">N/A</b>Não se aplica neste show</span><span>Toque de novo para desmarcar.</span></div>`;
@@ -1085,10 +1122,10 @@ function plantaHTML(nivel, lista, modo, titulo){
     const dica = S.ferramenta
       ? `<span>${t.dica}</span>${t.forma === 'linha' && S.linhaAtual.length >= 2 ? `<button class="btn pri" data-a="linha-ok">Concluir ${t.nome.toLowerCase()}</button>` : ''}${S.linhaAtual.length ? `<button class="btn ghost" data-a="traco-cancelar">Cancelar traço</button>` : ''}${t.forma !== 'linha' ? '<span>Para parar, toque no botão de novo.</span>' : ''}`
       : `<span>Escolha o que marcar e toque na planta. Toque numa marcação para editar ou apagar; arraste as bolinhas para ajustar. Aproxime com + ou com dois dedos.</span>`;
-    ferr = `<div class="ferrs">${tipos.map(k => `<button class="btn ${S.ferramenta === k ? 'on' : ''}" data-a="ferr" data-v="${k}" aria-pressed="${S.ferramenta === k}">${iconeTipo(k, m.cor || CORES[0])}${TIPOS_EL[k].nome}</button>`).join('')}
-        <button class="btn ghost" data-a="desfazer">Desfazer</button>
+    ferr = `<div class="ferrs"><div class="ferr-tipos" style="--n:${tipos.length}">${tipos.map(k => `<button class="btn ${S.ferramenta === k ? 'on' : ''}" data-a="ferr" data-v="${k}" aria-pressed="${S.ferramenta === k}">${iconeTipo(k, m.cor || CORES[0])}<span>${TIPOS_EL[k].nome}</span></button>`).join('')}</div>
+        <div class="ferr-acoes"><button class="btn ghost" data-a="desfazer">Desfazer</button>
         ${temTraco ? `<button class="btn ghost ${S.alinhar ? 'on' : ''}" data-a="alinhar" aria-pressed="${S.alinhar}" title="Deixa os traços retos (horizontal, vertical e 45°)">Alinhar retas</button>` : ''}
-        <button class="btn ghost danger" data-a="limpar-des">${S.confirm === 'limpar-des' ? 'Apagar tudo mesmo?' : 'Limpar tudo'}</button></div>
+        <button class="btn ghost danger" data-a="limpar-des">${S.confirm === 'limpar-des' ? 'Apagar tudo mesmo?' : 'Limpar tudo'}</button></div></div>
       <div class="dica">${dica}</div>`;
     const e = elSelecionado();
     if (e) {
@@ -1146,11 +1183,21 @@ function zoomEm(z, cx, cy){
   render();
 }
 function abrirTelaCheia(){
-  S.telaCheia = true; render();
+  S.telaCheia = true; S.zoomAntes = S.zoom; render();
   const d = document.documentElement;
-  if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().catch(() => {});
+  const pronto = () => requestAnimationFrame(() => {
+    const w = document.getElementById('planta-wrap'), img = w && w.querySelector('img');
+    if (!w || !img || !img.naturalWidth) return;
+    // celular de pé: a planta é larga e sobra tela embaixo; aproxima até ela ocupar a altura
+    const alturaNoZoom1 = w.clientWidth * img.naturalHeight / img.naturalWidth;
+    if (S.zoom === 1 && w.clientHeight > alturaNoZoom1 * 1.4) {
+      zoomEm(Math.min(ZMAX, w.clientHeight / alturaNoZoom1));
+      const w2 = document.getElementById('planta-wrap'); if (w2) w2.scrollLeft = (w2.scrollWidth - w2.clientWidth) / 2;
+    }
+  });
+  if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen().then(() => setTimeout(pronto, 120), pronto); else pronto();
 }
-function fecharTelaCheia(){ S.telaCheia = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); render(); }
+function fecharTelaCheia(){ S.telaCheia = false; if (S.zoomAntes != null) { S.zoom = S.zoomAntes; S.zoomAntes = null; } if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); render(); }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.telaCheia) { S.telaCheia = false; render(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.telaCheia && !document.fullscreenElement) fecharTelaCheia(); });
 let tResize; window.addEventListener('resize', () => { clearTimeout(tResize); tResize = setTimeout(() => { if (document.getElementById('planta-wrap')) render(); }, 200); });
