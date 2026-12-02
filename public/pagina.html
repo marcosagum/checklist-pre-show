@@ -113,6 +113,8 @@ input[type=range]{width:100%;accent-color:var(--brand);margin:6px 0}
 .item{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:4px 12px;padding:12px 20px 12px 14px;border-top:1px solid var(--line);align-items:start;border-left:4px solid transparent}
 .grp-h + .item{border-top:0}
 .item.s-ok .txt,.item.s-na .txt,.item.s-ok .num,.item.s-na .num{color:var(--muted)}
+.quem{font-size:12px;color:var(--muted);margin-top:3px}
+.item.s-nao .quem{color:var(--no)}
 .item.s-ok{border-left-color:var(--ok)} .item.s-nao{border-left-color:var(--no)} .item.s-na{border-left-color:var(--na)}
 .num{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;text-align:right;padding-top:11px}
 .txt{padding-top:9px;overflow-wrap:anywhere}
@@ -406,8 +408,40 @@ function ordenarShows(lista){
 const atual = () => (S.lista || []).find(c => c.id === S.openId);
 // A senha da equipe só marca itens e escreve observações; criar, editar e excluir é do administrador
 const podeMudar = () => canWrite && S.papel !== 'equipe';
+// Nome de quem está usando este aparelho: perguntado uma vez e guardado, para registrar quem marcou cada item
+let meuNome = ''; try { meuNome = (localStorage.getItem('ck-nome') || '').slice(0, 40); } catch (_) {}
+function viewNome(){
+  return `<section class="panel panel-pad" style="max-width:420px;margin:24px auto;display:flex;flex-direction:column;gap:12px">
+    <h2>${S.trocarNome ? 'Trocar o nome' : 'Como você se chama?'}</h2>
+    <p class="muted" style="margin:0">Seu nome aparece ao lado de cada item que você marcar, com a hora. Fica guardado neste aparelho.</p>
+    <form id="f-nome" class="row" style="align-items:flex-end">
+      <label class="fld">Nome<input type="text" id="nome" maxlength="40" autocomplete="given-name" required placeholder="Ex.: João" value="${esc(meuNome)}"></label>
+      <button class="btn pri" type="submit">Continuar</button>
+    </form>
+    ${S.trocarNome ? `<div><button class="link" data-a="cancel-nome">← Voltar</button></div>` : ''}
+  </section>`;
+}
+app.addEventListener('submit', ev => {
+  if (ev.target.id !== 'f-nome') return;
+  ev.preventDefault();
+  const n = document.getElementById('nome').value.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!n) return;
+  meuNome = n; try { localStorage.setItem('ck-nome', n); } catch (_) {}
+  S.trocarNome = false; render();
+});
+// "16h42" se foi hoje; senão "02/12 16h42"
+function quandoMarcou(em){
+  if (!Number.isFinite(em)) return '';
+  const d = new Date(em), h = new Date(), p2 = n => String(n).padStart(2, '0');
+  const hora = `${p2(d.getHours())}h${p2(d.getMinutes())}`;
+  return d.toDateString() === h.toDateString() ? hora : `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${hora}`;
+}
 function acessoInfo(){
   if (!servidor || !S.papel) return '';
+  const eu = meuNome ? `<p class="small muted" style="margin:0">Marcando como <b>${esc(meuNome)}</b>. <button class="link" data-a="trocar-nome">Trocar nome</button></p>` : '';
+  return eu + acessoPapel();
+}
+function acessoPapel(){
   if (S.papel === 'equipe') return `<p class="small muted" style="margin:0">Acesso da equipe: marcar itens e escrever observações. <button class="link" data-a="pedir-admin">Entrar como administrador</button></p>`;
   return `<p class="small muted" style="margin:0">Acesso de administrador. <button class="link" data-a="sair">Sair</button></p>`;
 }
@@ -433,6 +467,7 @@ function render(){
   document.getElementById('tab-mont').hidden = !servidor;
   let html = '';
   if (S.pedirSenha) html = viewSenha();
+  else if (servidor && S.papel && (!meuNome || S.trocarNome)) html = viewNome();
   else if (S.semDb) html =`<div class="panel empty">Abra esta página pelo link do claude.ai, conectado à sua conta, para ver e salvar os checklists.</div>`;
   else if (S.view === 'modelo') html = viewModelo();
   else if (S.view === 'montagens') html = viewMontagens();
@@ -602,6 +637,7 @@ function itemRow(ck, it, idx, ro){
     <span class="num">${idx + 1}</span>
     <div style="min-width:0">
       <div class="txt">${esc(it.texto)} ${it.nota ? `<span class="nota">${esc(it.nota)}</span>` : ''}</div>
+      ${s && e.por ? `<div class="quem">${STATUS[s].label} · ${esc(e.por)}${e.em ? ' · ' + quandoMarcou(e.em) : ''}</div>` : ''}
       ${it.montagem && montagem(it.montagem) ? (() => { const m = montagem(it.montagem); return `<button class="mont-chip" data-a="go-mont-det" data-mid="${esc(m.id)}"><i class="dot" style="background:${m.cor || CORES[0]}"></i>Ver montagem · ${esc(resumoMont(m, ck))}${(m.fotos || []).length ? ` · ${m.fotos.length} foto${m.fotos.length === 1 ? '' : 's'}` : ''}</button>`; })() : ''}
       ${aberta && !ro
         ? `<input type="text" class="obs-in" id="${obsId}" data-iid="${esc(it.id)}" placeholder="Observação deste show (ex.: 78 grades)" value="${esc(obs)}">`
@@ -757,6 +793,8 @@ app.addEventListener('click', ev => {
     case 'planta-svg': cliqueNaPlanta(ev, b); break;
     case 'pedir-admin': S.pedirSenha = true; render(); { const el = document.getElementById('senha'); if (el) el.focus(); } break;
     case 'cancel-senha': S.pedirSenha = false; render(); break;
+    case 'trocar-nome': S.trocarNome = true; render(); { const el = document.getElementById('nome'); if (el) { el.focus(); el.select(); } } break;
+    case 'cancel-nome': S.trocarNome = false; render(); break;
     case 'sair': servidor.sair().finally(() => location.reload()); break;
     case 'abrir': S.openId = b.dataset.id; S.editando = false; S.filtro = 'todos'; S.copyText = null; S.obsAbertas.clear(); irPara('check'); break;
     case 'filtro': S.filtro = b.dataset.v; render(); break;
@@ -766,7 +804,8 @@ app.addEventListener('click', ev => {
       const ck = atual(); if (!ck) return;
       const iid = b.dataset.iid, atualS = ck.estado?.[iid]?.s || '';
       const novo = atualS === b.dataset.v ? '' : b.dataset.v;
-      gravar('checklists/' + ck.id, () => db.doc('checklists/' + ck.id).update({ estado: { [iid]: { s: novo } } }));
+      const marca = servidor && meuNome ? { s: novo, por: meuNome, em: Date.now() } : { s: novo };
+      gravar('checklists/' + ck.id, () => db.doc('checklists/' + ck.id).update({ estado: { [iid]: marca } }));
       break; }
     case 'obs': {
       const iid = b.dataset.iid;

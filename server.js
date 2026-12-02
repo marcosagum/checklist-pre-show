@@ -102,11 +102,25 @@ function permitidoEquipe(col, id, metodo, corpo) {
       for (const [f, x] of Object.entries(v)) {
         if (f === 's') { if (!['', 'ok', 'nao', 'na'].includes(x)) return false; }
         else if (f === 'obs') { if (typeof x !== 'string' || x.length > 1000) return false; }
+        else if (f === 'por') { if (typeof x !== 'string' || x.length > 40) return false; }
+        else if (f === 'em') { if (!Number.isFinite(x)) return false; }
         else return false;
       }
     }
   }
   return true;
+}
+// Cada marcação traz a hora em que foi feita (em). Marcação feita sem sinal pode chegar atrasada:
+// se o item já tem uma marcação mais nova, a antiga não passa por cima (a observação passa).
+function respeitarHora(doc, corpo) {
+  if (!corpo.estado || typeof corpo.estado !== 'object' || Array.isArray(corpo.estado)) return;
+  const agora = Date.now();
+  for (const [iid, v] of Object.entries(corpo.estado)) {
+    if (!v || typeof v !== 'object' || !Number.isFinite(v.em)) continue;
+    if (v.em > agora) v.em = agora; // relógio do aparelho adiantado
+    const atual = doc.estado && doc.estado[iid];
+    if (atual && Number.isFinite(atual.em) && atual.em > v.em) { delete v.s; delete v.por; delete v.em; }
+  }
 }
 function ipDe(req) { return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress; }
 function bloqueado(ip) {
@@ -278,6 +292,7 @@ const servidor = http.createServer(async (req, res) => {
       if (req.method === 'PUT') dados[col][id] = corpo;
       else if (req.method === 'PATCH') {
         if (!dados[col][id]) return json(res, 400, { erro: 'Documento não existe' });
+        if (col === 'checklists') respeitarHora(dados[col][id], corpo);
         mesclar(dados[col][id], corpo);
       } else return json(res, 405, { erro: 'Método não aceito' });
       salvar(); avisarMudanca();
