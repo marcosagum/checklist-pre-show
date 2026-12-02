@@ -21,3 +21,15 @@ Aba "Montagens": cada modelo tem nome, nível (0 a 3), fotos, lista de grades/ma
 Cada show tem uma área própria para o **mapa das barricadas**, que muda a cada evento e não tem ligação com os modelos de montagem. É o arquivo pronto que chega da produção, em PDF (até 25 MB) ou imagem. Fica em `checklists/<id>.mapas` e o arquivo em `DADOS_DIR/mapas`. Só o administrador envia ou tira; a equipe só abre.
 
 Fotos, plantas e mapas ficam em `DADOS_DIR/fotos`, `DADOS_DIR/plantas` e `DADOS_DIR/mapas`, no volume, e só abrem com senha. **Nunca coloque plantas, fotos ou mapas no repositório**, que é público. Só o administrador envia ou muda.
+
+## Sem sinal
+
+Dentro da arena o sinal cai. Por isso a página funciona assim no celular:
+
+- **Marcar item, observação do item e observações gerais** feitas sem sinal ficam guardadas no aparelho e são enviadas sozinhas quando o sinal volta. Uma faixa no pé da tela mostra quantas estão esperando.
+- **A página abre sem sinal**, com a última cópia dos dados que aquele aparelho recebeu (`public/sw.js` guarda a página; os dados ficam no `localStorage`). Plantas, fotos e mapas já abertos naquele aparelho também ficam guardados.
+- **O que é do administrador** (criar, editar itens, concluir, enviar foto ou mapa) continua precisando de internet e avisa na hora.
+- Se dois aparelhos marcarem o mesmo item, vale o que chegar por último ao servidor.
+- "Sair" apaga do aparelho a cópia dos dados e dos arquivos.
+
+Teste de ponta a ponta (Edge sem janela, derruba o servidor para imitar a falta de sinal): `node testes/sinal-fraco.mjs`.

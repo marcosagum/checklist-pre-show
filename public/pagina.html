@@ -155,6 +155,11 @@ input[type=range]{width:100%;accent-color:var(--brand);margin:6px 0}
 .legend span b{display:inline-block;min-width:28px;text-align:center;border-radius:var(--r-pill);color:#fff;font-size:11px;font-weight:500;padding:2px 6px;margin-right:4px}
 .copybox textarea{min-height:200px;font-size:13px}
 
+.rede{position:fixed;left:0;right:0;bottom:0;z-index:19;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--ink);color:#fff;font-size:13px;line-height:1.35}
+.rede.off{background:#7a4a00}
+.rede svg{flex:none}
+body.com-rede main{padding-bottom:64px}
+body.com-rede .toast{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:#fff;padding:12px 20px;border-radius:var(--r-pill);font-size:13px;font-weight:500;z-index:20;max-width:calc(100% - 32px)}
 
 /* Montagens */
@@ -304,6 +309,7 @@ ul.lig{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:
 </header>
 <main><div class="wrap" id="app"><div class="panel empty">Carregando checklists…</div></div></main>
 <div class="toast" id="toast" hidden></div>
+<div class="rede" id="rede" role="status" hidden></div>
 
 <script>
 (() => {
@@ -330,6 +336,19 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const fmtData = d => { if (!d) return ''; const [y,m,dd] = d.split('-'); return `${dd}/${m}/${y}`; };
 const val = (id, fallback) => (id in S.draft ? S.draft[id] : (fallback ?? ''));
 
+// Faixa fixa no pé da tela: sem sinal e/ou marcações guardadas no aparelho esperando para subir
+const redeEl = document.getElementById('rede');
+const IC_SEM_SINAL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 4.2-2.7M10.7 5.1A15 15 0 0 1 22 8.8M5 12.9a10 10 0 0 1 5.2-2.7M16.9 11a10 10 0 0 1 2.1 1.9M8.5 16.4a5 5 0 0 1 7 0M12 20h.01M2 2l20 20"/></svg>';
+const IC_ENVIANDO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+function pintarRede(r){
+  const n = r.pendentes, qt = n === 1 ? '1 marcação guardada' : `${n} marcações guardadas`;
+  let h = '';
+  if (r.semSinal) h = `${IC_SEM_SINAL}<span><b>Sem sinal.</b> ${n ? `${qt} neste celular. Vai sozinho quando o sinal voltar.` : 'Pode continuar marcando: fica guardado neste celular.'}</span>`;
+  else if (n) h = `${IC_ENVIANDO}<span>Enviando ${n === 1 ? '1 marcação' : n + ' marcações'}…</span>`;
+  redeEl.className = 'rede' + (r.semSinal ? ' off' : '');
+  if (redeEl.innerHTML !== h) redeEl.innerHTML = h;
+  redeEl.hidden = !h; document.body.classList.toggle('com-rede', !!h);
+}
 let toastT;
 function toast(msg){ toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => toastEl.hidden = true, 2600); }
 function errMsg(e){
@@ -338,6 +357,7 @@ function errMsg(e){
   if (c === 'proibido') return 'Esta senha só permite marcar os itens e escrever observações.';
   if (c === 'quota_exceeded') return 'O espaço de dados ficou cheio. Exclua checklists antigos.';
   if (c === 'resource_exhausted') return 'Muitas alterações seguidas. Espere um instante e tente de novo.';
+  if (c === 'sem_rede') return 'Sem sinal: esta alteração precisa de internet. Tente de novo quando o sinal voltar.';
   return 'Não foi possível salvar. Verifique a conexão e tente de novo.';
 }
 
@@ -1529,9 +1549,78 @@ function dbDoServidor(){
   const avisar = () => ouvintes.forEach(f => f());
   const meta = () => ({ fromCache: false, hasPendingWrites: pend > 0 });
   const mesclar = (a, b) => { for (const k in b) { const v = b[k]; if (v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) mesclar(a[k], v); else a[k] = v; } return a; };
+  // ----- sem sinal -----
+  // Marcação e observação feitas sem sinal ficam guardadas no aparelho (fila) e seguem sozinhas quando o sinal volta.
+  // A fila tem no máximo uma entrada por checklist: as alterações do mesmo show vão sendo somadas.
+  const CH_FILA = 'ck-fila-v1', CH_DADOS = 'ck-dados-v1';
+  const ler = (k, pad) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : pad; } catch (_) { return pad; } };
+  const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
+  let fila = ler(CH_FILA, []), emVoo = null, enviando = false, semSinal = false, dadosDe = 0;
+  if (!Array.isArray(fila)) fila = [];
+  const guardarFila = () => guardar(CH_FILA, emVoo ? [emVoo, ...fila] : fila);
+  const pendentes = () => (emVoo ? [emVoo, ...fila] : fila).reduce((n, f) => n + Object.keys(f.corpo.estado || {}).length + ('obsGeral' in f.corpo ? 1 : 0), 0);
+  const rede = () => ({ semSinal, pendentes: pendentes(), dadosDe });
+  function marcarSinal(tem){ if (semSinal === !tem) return; semSinal = !tem; avisarRede(); if (tem) enviarFila(); }
+  function avisarRede(){ if (typeof pintarRede === 'function') pintarRede(rede()); }
+  // Só o que a equipe faz no show pode esperar o sinal: marcar item, observação do item e observações gerais
+  const podeEsperar = (metodo, col, corpo) => metodo === 'PATCH' && col === 'checklists' && Object.keys(corpo).every(k => k === 'estado' || k === 'obsGeral');
+  function enfileirar(col, id, corpo){
+    const f = fila.find(x => x.col === col && x.id === id);
+    if (f) mesclar(f.corpo, clone(corpo)); else fila.push({ col, id, corpo: clone(corpo) });
+    guardarFila(); avisarRede();
+  }
+  const reaplicarFila = () => (emVoo ? [emVoo, ...fila] : fila).forEach(f => { const d = (base[f.col] || {})[f.id]; if (d) mesclar(d, clone(f.corpo)); });
+  function devolver(f){
+    const novo = fila.find(x => x.col === f.col && x.id === f.id);
+    if (novo) novo.corpo = mesclar(clone(f.corpo), novo.corpo); else fila.unshift(f);
+  }
+  // Se o servidor recusar o pacote (um item foi tirado do checklist), tenta item por item e descarta só o que não cabe mais
+  async function enviarAosPoucos(f){
+    let perdidas = 0;
+    const url = `api/doc/${f.col}/${encodeURIComponent(f.id)}`;
+    const partes = Object.entries(f.corpo.estado || {}).map(([iid, v]) => ({ estado: { [iid]: v } }));
+    if ('obsGeral' in f.corpo) partes.push({ obsGeral: f.corpo.obsGeral });
+    for (let i = 0; i < partes.length; i++) {
+      try { await api('PATCH', url, partes[i]); }
+      catch (e) {
+        if (e && (e.code === 'invalid_argument' || e.code === 'proibido')) { perdidas++; continue; }
+        // caiu de novo no meio: o que falta volta para a fila
+        const resto = partes.slice(i).reduce((a, x) => mesclar(a, x), {});
+        devolver({ col: f.col, id: f.id, corpo: resto }); throw e;
+      }
+    }
+    return perdidas;
+  }
+  async function enviarFila(){
+    if (enviando || !fila.length) return;
+    enviando = true; let enviou = false, perdidas = 0;
+    try {
+      while (fila.length) {
+        emVoo = fila.shift();
+        try { await api('PATCH', `api/doc/${emVoo.col}/${encodeURIComponent(emVoo.id)}`, emVoo.corpo); enviou = true; }
+        catch (e) {
+          const f = emVoo; emVoo = null;
+          if (e && (e.code === 'invalid_argument' || e.code === 'proibido')) { perdidas += await enviarAosPoucos(f); enviou = true; }
+          else { devolver(f); throw e; }
+        }
+        emVoo = null; guardarFila(); avisarRede();
+      }
+    } catch (_) { guardarFila(); }
+    finally {
+      enviando = false; avisarRede();
+      if (perdidas) toast(perdidas === 1 ? 'Uma marcação feita sem sinal não foi enviada: o checklist mudou.' : `${perdidas} marcações feitas sem sinal não foram enviadas: o checklist mudou.`);
+      else if (enviou && !fila.length) toast('Marcações enviadas');
+      if (enviou) recarregar().catch(() => {});
+    }
+  }
   async function api(metodo, url, corpo){
-    const r = await fetch(url, { method: metodo, headers: corpo ? { 'content-type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined, credentials: 'same-origin', cache: 'no-store' });
-    if (r.status === 401) { S.pedirSenha = true; render(); throw { code: 'sem_senha' }; }
+    let r;
+    try { r = await fetch(url, { method: metodo, headers: corpo ? { 'content-type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined, credentials: 'same-origin', cache: 'no-store' }); }
+    catch (_) { marcarSinal(false); throw { code: 'sem_rede' }; }
+    // 502 a 504: o servidor está reiniciando ou o caminho até ele caiu; vale como falta de sinal
+    if (r.status >= 502 && r.status <= 504) { marcarSinal(false); throw { code: 'sem_rede' }; }
+    marcarSinal(true);
+    if (r.status === 401) { try { localStorage.removeItem(CH_DADOS); } catch (_) {} S.pedirSenha = true; render(); throw { code: 'sem_senha' }; }
     if (r.status === 413) throw { code: 'quota_exceeded' };
     if (r.status === 400) throw { code: 'invalid_argument' };
     if (r.status === 403) throw { code: 'proibido' };
@@ -1540,16 +1629,31 @@ function dbDoServidor(){
   }
   async function recarregar(){
     if (pend) { querRecarregar = true; return; }
-    const d = await api('GET', 'api/dados');
+    let d, daCopia = false;
+    try { d = await api('GET', 'api/dados'); }
+    catch (e) {
+      // Sem sinal ao abrir: mostra a última cópia guardada neste aparelho
+      const c = !carregou && e && e.code === 'sem_rede' ? ler(CH_DADOS, null) : null;
+      if (!c || !c.base) throw e;
+      d = { ...c.base, papel: c.papel }; dadosDe = c.t || 0; daCopia = true;
+    }
     if (pend) { querRecarregar = true; return; }
     base = { config: d.config || {}, checklists: d.checklists || {}, montagens: d.montagens || {} }; carregou = true;
+    // a cópia é guardada como veio do servidor, antes de somar o que está na fila
+    if (!daCopia) { dadosDe = Date.now(); guardar(CH_DADOS, { base, papel: d.papel || null, t: dadosDe }); }
+    reaplicarFila();
     if (S.papel !== (d.papel || null)) { S.papel = d.papel || null; S.editando = false; render(); }
-    avisar();
+    avisar(); avisarRede();
+    if (!semSinal) enviarFila();
   }
   function escrever(metodo, col, id, corpo, local){
-    local(); avisar(); pend++;
+    local(); avisar();
+    const espera = podeEsperar(metodo, col, corpo);
+    // já tem coisa esperando: entra atrás, para chegar na ordem em que foi feito
+    if (espera && (fila.length || emVoo)) { enfileirar(col, id, corpo); if (!semSinal) enviarFila(); return Promise.resolve(); }
+    pend++;
     return api(metodo, `api/doc/${col}/${encodeURIComponent(id)}`, corpo)
-      .catch(e => { querRecarregar = true; throw e; })
+      .catch(e => { if (espera && e && e.code === 'sem_rede') { enfileirar(col, id, corpo); return; } querRecarregar = true; throw e; })
       .finally(() => { pend--; if (!pend && querRecarregar) { querRecarregar = false; recarregar().catch(() => {}); } });
   }
   function ouvir(f){ ouvintes.add(f); f(); return () => ouvintes.delete(f); }
@@ -1576,8 +1680,13 @@ function dbDoServidor(){
     try { const es = new EventSource('api/eventos'); es.onmessage = () => recarregar().catch(() => {}); } catch (_) {}
     document.addEventListener('visibilitychange', () => { if (!document.hidden) recarregar().catch(() => {}); });
     setInterval(() => { if (!document.hidden) recarregar().catch(() => {}); }, 60000);
+    // sem sinal ou com fila: tenta de novo a cada 8 segundos, e na hora em que o aparelho avisa que a rede voltou
+    setInterval(() => { if (semSinal || fila.length) recarregar().catch(() => {}); }, 8000);
+    window.addEventListener('online', () => recarregar().catch(() => {}));
+    window.addEventListener('offline', () => marcarSinal(false));
   }
-  return { doc, collection, recarregar, ligarAoVivo, entrar: senha => api('POST', 'api/entrar', { senha }), sair: () => api('POST', 'api/sair') };
+  const esquecer = () => { try { localStorage.removeItem(CH_DADOS); } catch (_) {} if (window.caches) return caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).catch(() => {}); };
+  return { doc, collection, recarregar, ligarAoVivo, rede, entrar: senha => api('POST', 'api/entrar', { senha }), sair: () => api('POST', 'api/sair').finally(esquecer) };
 }
 const baixarNoNavegador = {
   save({ filename, data }){
@@ -1620,6 +1729,8 @@ render();
   const c = window.claude;
   if (!c || !c.use) {
     servidor = dbDoServidor(); db = servidor; dl = baixarNoNavegador;
+    // guarda a página no aparelho, para abrir mesmo sem sinal
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     iniciarServidor();
     return;
   }
