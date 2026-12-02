@@ -165,6 +165,11 @@ const servidor = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
       return fs.createReadStream(path.join(__dirname, 'public', 'logo_gl.png')).pipe(res);
     }
+    // Guarda a página no aparelho para abrir sem sinal (nunca guarda os dados da API)
+    if (p === '/sw.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' });
+      return fs.createReadStream(path.join(__dirname, 'public', 'sw.js')).pipe(res);
+    }
     if (p === '/api/health') return json(res, 200, { ok: true, checklists: Object.keys(dados.checklists || {}).length });
 
     if (p === '/api/entrar' && req.method === 'POST') {
