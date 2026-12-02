@@ -33,3 +33,7 @@ Dentro da arena o sinal cai. Por isso a página funciona assim no celular:
 - "Sair" apaga do aparelho a cópia dos dados e dos arquivos.
 
 Teste de ponta a ponta (Edge sem janela, derruba o servidor para imitar a falta de sinal): `node testes/sinal-fraco.mjs`.
+
+## Quem marcou e a que horas
+
+Na primeira entrada o aparelho pergunta o nome da pessoa e guarda (`localStorage`, chave `ck-nome`). Cada marcação grava `por` (nome) e `em` (hora) em `estado.<item>`, e o item mostra "Feito · João · 16h42". O nome é declarado pela própria pessoa, não é uma senha. Se uma marcação feita sem sinal chegar depois de outra mais nova no mesmo item, o servidor mantém a mais nova.

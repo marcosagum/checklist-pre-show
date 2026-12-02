@@ -74,6 +74,10 @@ await abrirPagina();
 await js(`fetch('api/entrar',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({senha:'equipe123'})}).then(r=>r.status)`);
 await abrirPagina();
 if (process.env.DEPURAR) console.log('registro:', await js(`navigator.serviceWorker.register('sw.js').then(r => 'ok ' + r.scope, e => String(e))`), await js(`fetch('sw.js').then(r => r.status + ' ' + r.headers.get('content-type'))`));
+// primeira entrada: pede o nome uma vez
+ok(await js(`!!document.getElementById('f-nome')`), 'na primeira entrada, pede o nome');
+await js(`(() => { document.getElementById('nome').value = '  João  '; document.getElementById('f-nome').requestSubmit(); })()`); await espera(400);
+ok(await js(`!document.getElementById('f-nome') && localStorage.getItem('ck-nome') === 'João'`), 'guarda o nome e segue para os shows');
 ok(await ate(() => js(`navigator.serviceWorker.getRegistration().then(r => !!(r && r.active))`)), 'a página fica guardada no celular (service worker ativo)');
 await abrirPagina();
 
@@ -93,6 +97,13 @@ ok(await abrirShow('show1') === 'ok', 'abre o show');
 await marcar(A, 'ok');
 ok(await ate(async () => (await noServidor('show1')).estado?.[A]?.s === 'ok'), 'com sinal, a marcação chega ao servidor');
 ok(await faixa() === '', 'com sinal e nada pendente, não aparece aviso');
+{ const e = (await noServidor('show1')).estado[A];
+  ok(e.por === 'João' && Number.isFinite(e.em) && Math.abs(Date.now() - e.em) < 60000, 'a marcação guarda quem marcou e a hora');
+  ok(/Feito · João · \d\dh\d\d/.test(await js(`document.querySelector('[data-iid="${A}"]').closest('.item').querySelector('.quem')?.textContent || ''`)), 'o item mostra "Feito · João · 16h42"');
+  await comoAdmin('PATCH', 'api/doc/checklists/show1', { estado: { [A]: { s: 'nao', por: 'Atrasado', em: e.em - 60000, obs: 'chegou depois' } } });
+  const d = (await noServidor('show1')).estado[A];
+  ok(d.s === 'ok' && d.por === 'João' && d.obs === 'chegou depois', 'marcação antiga que chega atrasada não passa por cima da mais nova (a observação entra)');
+  await comoAdmin('PATCH', 'api/doc/checklists/show1', { estado: { [A]: { obs: '' } } }); }
 ok(await js(`!!document.querySelector('.sticky .bar .b-ok')`), 'a página do show tem a barra de progresso');
 ok(await js(`document.querySelector('.acts .seg').getBoundingClientRect().width`) > 240, 'no celular, os botões de marcar ocupam a largura da linha');
 ok(await js(`document.documentElement.scrollWidth <= 390`), 'sem rolagem lateral');
