@@ -81,6 +81,11 @@ input[type=range]{width:100%;accent-color:var(--brand);margin:6px 0}
 .show-t{font-weight:500;font-size:19px;text-transform:uppercase;letter-spacing:-.01em;min-width:0;overflow-wrap:anywhere}
 .show-m{font-size:13px;color:var(--muted);grid-column:1}
 .show-p{grid-column:2;grid-row:1 / span 2;text-align:right;font-variant-numeric:tabular-nums;font-size:26px;font-weight:500;letter-spacing:-.02em}
+.sticky .bar{display:flex}
+.chip.prox{background:var(--ink);color:#fff}
+.show.concl-t{grid-template-columns:1fr auto;padding-block:14px;font-size:13px;color:var(--muted);font-weight:500}
+.show.concl-t svg{transition:transform .2s}
+.show.concl-t[aria-expanded="true"] svg{transform:rotate(180deg)}
 .bar{height:6px;background:var(--chip);border-radius:var(--r-pill);overflow:hidden;display:flex;grid-column:1 / -1}
 .bar i{display:block;height:100%}
 .bar .b-ok{background:var(--ok)} .bar .b-na{background:var(--na)} .bar .b-no{background:var(--no)}
@@ -107,6 +112,7 @@ input[type=range]{width:100%;accent-color:var(--brand);margin:6px 0}
 
 .item{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:4px 12px;padding:12px 20px 12px 14px;border-top:1px solid var(--line);align-items:start;border-left:4px solid transparent}
 .grp-h + .item{border-top:0}
+.item.s-ok .txt,.item.s-na .txt,.item.s-ok .num,.item.s-na .num{color:var(--muted)}
 .item.s-ok{border-left-color:var(--ok)} .item.s-nao{border-left-color:var(--no)} .item.s-na{border-left-color:var(--na)}
 .num{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;text-align:right;padding-top:11px}
 .txt{padding-top:9px;overflow-wrap:anywhere}
@@ -125,9 +131,9 @@ input[type=range]{width:100%;accent-color:var(--brand);margin:6px 0}
 .seg button[aria-pressed="true"].ok{background:var(--ok);color:#fff}
 .seg button[aria-pressed="true"].nao{background:var(--no);color:#fff}
 .seg button[aria-pressed="true"].na{background:var(--na);color:#fff}
-.obs-b{border:1.5px solid var(--note);background:var(--note-bg);border-radius:var(--r-pill);height:42px;padding:0 14px;font-size:11px;font-weight:600;color:var(--note);letter-spacing:.06em;text-transform:uppercase;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:80px;transition:background .2s,color .2s}
-.obs-b:hover{background:var(--note);color:#fff}
-.obs-b.has{background:var(--note);color:#fff}
+.obs-b{border:1px solid var(--line);background:var(--card);border-radius:var(--r-pill);height:42px;padding:0 14px;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:80px;transition:background .2s,color .2s}
+.obs-b:hover{border-color:var(--note);color:var(--note);background:var(--note-bg)}
+.obs-b.has,.obs-b.has:hover{background:var(--note);border-color:var(--note);color:#fff}
 .obs-b:active{transform:translateY(1px)}
 .ro .seg button,.ro .obs-b{cursor:default}
 
@@ -243,7 +249,11 @@ ul.lig{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:
   .sec-h{padding:16px 18px 12px;font-size:17px}
   .grp-h{padding:8px 18px}
   .item{grid-template-columns:24px minmax(0,1fr);padding:12px 16px 12px 10px}
-  .acts{grid-column:2;justify-content:flex-start}
+  .acts{grid-column:1 / -1;margin-top:6px}
+  .acts .seg{flex:1}
+  .acts .seg button{flex:1;height:48px;font-size:17px}
+  .acts .seg button.na{font-size:12px}
+  .acts .obs-b{height:48px;min-width:72px}
   .ed-item{grid-template-columns:24px minmax(0,1fr);padding:12px 16px 12px 10px}
   .ed-btns{grid-column:2;justify-content:flex-start}
   .addbar{padding-left:16px;padding-right:16px}
@@ -380,6 +390,19 @@ function contar(ck){
   c.pct = c.total ? Math.round((c.ok + c.na) / c.total * 100) : 0;
   return c;
 }
+const barra = (c, extra = '') => { const t = c.total || 1; return `<span class="bar" aria-hidden="true" ${extra}><i class="b-ok" style="width:${c.ok/t*100}%"></i><i class="b-na" style="width:${c.na/t*100}%"></i><i class="b-no" style="width:${c.nao/t*100}%"></i></span>`; };
+// Dias até a data do show (0 = hoje, negativo = já passou, null = sem data)
+function diasAte(data){
+  if (!data) return null;
+  const [y, m, d] = data.split('-').map(Number), h = new Date();
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())) / 86400000);
+}
+const quando = n => n === 0 ? 'É hoje' : n === 1 ? 'É amanhã' : `Faltam ${n} dias`;
+// Ordem da lista: os que ainda vão acontecer (o mais perto primeiro), depois os sem data, depois os que já passaram
+function ordenarShows(lista){
+  const peso = ck => { const n = diasAte(ck.data); return n === null ? [1, 0] : n >= 0 ? [0, n] : [2, -n]; };
+  return [...lista].sort((a, b) => { const x = peso(a), y = peso(b); return x[0] - y[0] || x[1] - y[1]; });
+}
 const atual = () => (S.lista || []).find(c => c.id === S.openId);
 // A senha da equipe só marca itens e escreve observações; criar, editar e excluir é do administrador
 const podeMudar = () => canWrite && S.papel !== 'equipe';
@@ -469,14 +492,23 @@ function viewLista(){
   else if (!S.lista.length) lista = podeMudar()
     ? `<div class="empty">Nenhum checklist ainda. Preencha o nome do show abaixo e toque em <b>Criar checklist</b>.</div>`
     : `<div class="empty">Nenhum checklist ainda. O administrador cria o checklist de cada show.</div>`;
-  else lista = `<div class="shows">${S.lista.map(ck => {
-    const c = contar(ck), t = c.total || 1;
-    return `<button class="show" data-a="abrir" data-id="${esc(ck.id)}">
-      <span class="show-t">${esc(ck.evento || 'Sem nome')} ${ck.finalizado ? '<span class="chip done">Concluído</span>' : ''}</span>
+  else {
+    const abertos = ordenarShows(S.lista.filter(ck => !ck.finalizado)), concl = S.lista.filter(ck => ck.finalizado);
+    const prox = abertos.find(ck => diasAte(ck.data) !== null && diasAte(ck.data) >= 0);
+    const linha = ck => {
+      const c = contar(ck);
+      const selo = ck.finalizado ? '<span class="chip done">Concluído</span>' : (ck === prox ? `<span class="chip prox">${quando(diasAte(ck.data))}</span>` : '');
+      return `<button class="show" data-a="abrir" data-id="${esc(ck.id)}">
+      <span class="show-t">${esc(ck.evento || 'Sem nome')} ${selo}</span>
       <span class="show-p">${c.pct}%</span>
       <span class="show-m">${[fmtData(ck.data), ck.responsavel].filter(Boolean).map(esc).join(' · ') || 'Sem data'} · ${c.ok} feitos${c.nao ? ` · ${c.nao} não feitos` : ''}${c.vazio ? ` · ${c.vazio} sem marcação` : ''}</span>
-      <span class="bar" aria-hidden="true"><i class="b-ok" style="width:${c.ok/t*100}%"></i><i class="b-na" style="width:${c.na/t*100}%"></i><i class="b-no" style="width:${c.nao/t*100}%"></i></span>
-    </button>`; }).join('')}</div>`;
+      ${barra(c)}
+    </button>`; };
+    // só recolhe os concluídos quando há show em aberto para mostrar
+    const mostrar = S.verConcl || !abertos.length;
+    const botao = concl.length && abertos.length ? `<button class="show concl-t" data-a="ver-concl" aria-expanded="${!!S.verConcl}"><span>${concl.length === 1 ? '1 show concluído' : concl.length + ' shows concluídos'}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>` : '';
+    lista = `<div class="shows">${abertos.map(linha).join('')}${botao}${mostrar ? concl.map(linha).join('') : ''}</div>`;
+  }
   return `${avisoCarga()}
   <section aria-labelledby="h-shows" style="display:flex;flex-direction:column;gap:10px">
     <h2 id="h-shows">Shows</h2>
@@ -512,6 +544,7 @@ function viewCheck(ck){
       <span class="muted"><b>${c.vazio}</b> <i class="so-pc">sem marcação</i><i class="so-cel">falta</i></span>
       <span class="pct">${c.pct}%</span>
     </div>
+    ${barra(c, 'style="margin-top:8px"')}
     <div class="row" style="margin-top:8px;justify-content:space-between">
       <div class="filters" role="group" aria-label="Filtrar itens">
         ${[['todos','Todos'],['pend','Pendentes'],['obs','Com obs.']].map(([k,l]) => `<button class="fchip" data-a="filtro" data-v="${k}" aria-pressed="${S.filtro===k}">${l}</button>`).join('')}
@@ -727,6 +760,7 @@ app.addEventListener('click', ev => {
     case 'sair': servidor.sair().finally(() => location.reload()); break;
     case 'abrir': S.openId = b.dataset.id; S.editando = false; S.filtro = 'todos'; S.copyText = null; S.obsAbertas.clear(); irPara('check'); break;
     case 'filtro': S.filtro = b.dataset.v; render(); break;
+    case 'ver-concl': S.verConcl = !S.verConcl; render(); break;
     case 'editar': S.editando = !S.editando; S.addForm = null; render(); break;
     case 'st': {
       const ck = atual(); if (!ck) return;

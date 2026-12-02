@@ -77,12 +77,25 @@ if (process.env.DEPURAR) console.log('registro:', await js(`navigator.serviceWor
 ok(await ate(() => js(`navigator.serviceWorker.getRegistration().then(r => !!(r && r.active))`)), 'a página fica guardada no celular (service worker ativo)');
 await abrirPagina();
 
-// 1. com sinal: tudo como antes
+// 0. tela: próximo show em destaque, concluídos recolhidos, barra no show, botões largos
+const amanha = new Date(Date.now() + 86400000), iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+await comoAdmin('PATCH', 'api/doc/checklists/show1', { data: iso(amanha) });
+await espera(1200);
+ok(await js(`document.querySelector('.show')?.dataset.id`) === 'show1', 'o próximo show vem primeiro na lista');
+ok(/amanhã/i.test(await js(`document.querySelector('.show .chip.prox')?.textContent || ''`)), 'o próximo show mostra "É amanhã"');
+const nAntes = await js(`document.querySelectorAll('.show[data-a="abrir"]').length`);
 await foto('1-lista.png');
+await clicar('[data-a="ver-concl"]'); await espera(300);
+ok(await js(`document.querySelectorAll('.show[data-a="abrir"]').length`) > nAntes, 'os concluídos ficam recolhidos e abrem no toque');
+await foto('1b-lista-concluidos.png');
+// 1. com sinal: tudo como antes
 ok(await abrirShow('show1') === 'ok', 'abre o show');
 await marcar(A, 'ok');
 ok(await ate(async () => (await noServidor('show1')).estado?.[A]?.s === 'ok'), 'com sinal, a marcação chega ao servidor');
 ok(await faixa() === '', 'com sinal e nada pendente, não aparece aviso');
+ok(await js(`!!document.querySelector('.sticky .bar .b-ok')`), 'a página do show tem a barra de progresso');
+ok(await js(`document.querySelector('.acts .seg').getBoundingClientRect().width`) > 240, 'no celular, os botões de marcar ocupam a largura da linha');
+ok(await js(`document.documentElement.scrollWidth <= 390`), 'sem rolagem lateral');
 await foto('2-show.png');
 
 // 2. sem sinal: marca, escreve observação e nada se perde
